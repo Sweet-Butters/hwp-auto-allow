@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hwp-auto-allow"
+version = "0.1.0"
+description = "Handle Hancom HWP file access prompts during COM automation"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Sweet-Butters"}]
+dependencies = ["pywinauto>=0.6.8", "pywin32>=306"]
+
+[project.scripts]
+hwp-auto-allow = "hwp_auto_allow.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["hwp_auto_allow*"]
