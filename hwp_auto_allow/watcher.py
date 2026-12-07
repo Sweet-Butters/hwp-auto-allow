@@ -1,9 +1,6 @@
 """Watch HWP windows and invoke an approved prompt button."""
 
-import csv
-import io
 import os
-import subprocess
 import threading
 import time
 from datetime import datetime
@@ -18,20 +15,49 @@ _BUTTONS = {
 
 
 def hwp_pids():
-    """Find Hwp.exe PIDs using the Windows tasklist utility."""
-    result = subprocess.run(
-        ["tasklist", "/FI", "IMAGENAME eq Hwp.exe", "/FO", "CSV", "/NH"],
-        capture_output=True,
-        check=True,
-    )
-    output = result.stdout.decode("mbcs", errors="replace")
+    """Find Hwp.exe PIDs from a Toolhelp process snapshot.
+
+    Done in-process on purpose: spawning tasklist every poll flashed a
+    console window once a second when the watcher ran under pythonw.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_void_p),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", ctypes.c_wchar * 260),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    kernel32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W))
+    kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
     pids = set()
-    for row in csv.reader(io.StringIO(output)):
-        if len(row) >= 2 and row[0].casefold() == "hwp.exe":
-            try:
-                pids.add(int(row[1].replace(",", "")))
-            except ValueError:
-                continue
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while ok:
+            if entry.szExeFile.casefold() == "hwp.exe":
+                pids.add(entry.th32ProcessID)
+            ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
     return pids
 
 
