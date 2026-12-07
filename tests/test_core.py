@@ -37,6 +37,19 @@ def test_unrestricted_allows_missing_path():
     assert is_within_only(None, None)
 
 
+def test_forward_slash_path():
+    # Hancom shows the path exactly as the automation client passed it,
+    # so scripts that use forward slashes produce prompts like this.
+    prompt = (
+        "\uf53a글\r\nC:/Users/user/work/t1.hwp\n"
+        "\uf53a글을 이용하여 위 파일에 접근하려는 시도가 있습니다.\r\n"
+    )
+    path = extract_path(prompt)
+    assert path == "C:/Users/user/work/t1.hwp"
+    assert is_within_only(path, [r"C:\Users\user\work"])
+    assert not is_within_only(path, [r"C:\Users\user\other"])
+
+
 def test_real_prompt_text():
     prompt = (
         "\uf53a글\r\n" r"C:\Users\user\work\form_copy.hwp" "\n"

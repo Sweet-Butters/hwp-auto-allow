@@ -5,6 +5,7 @@ import io
 import os
 import subprocess
 import threading
+import time
 from datetime import datetime
 from typing import Iterable, Optional
 
@@ -32,6 +33,49 @@ def hwp_pids():
             except ValueError:
                 continue
     return pids
+
+
+_HOTKEYS = {
+    "allow": "%y",
+    "allow-all": "%n",
+}
+
+
+def _closed(window, timeout: float = 1.0) -> bool:
+    import win32gui
+
+    handle = window.handle
+    deadline = time.monotonic() + timeout
+    while True:
+        if not win32gui.IsWindow(handle) or not win32gui.IsWindowVisible(handle):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+
+
+def _approve(window, button: str) -> bool:
+    """Press the button; return True once the prompt has closed.
+
+    UIA Invoke is tried first, but Hancom's WPF prompt often ignores it
+    (the call succeeds and nothing happens), so fall back to the
+    button's keyboard accelerator (Alt+Y / Alt+N) on the focused prompt.
+    """
+    for control in window.descendants(control_type="Button"):
+        if control.window_text().strip().startswith(_BUTTONS[button]):
+            try:
+                control.invoke()
+            except Exception:
+                pass
+            break
+    if _closed(window, 0.5):
+        return True
+    try:
+        window.set_focus()
+        window.type_keys(_HOTKEYS[button], set_foreground=False)
+    except Exception:
+        return False
+    return _closed(window, 1.5)
 
 
 def _log(message: str, quiet: bool):
@@ -98,17 +142,18 @@ def watch(
                                     )
                                 continue
 
-                            for control in window.descendants(
-                                control_type="Button"
-                            ):
-                                if control.window_text().strip().startswith(_BUTTONS[button]):
-                                    control.invoke()
-                                    _log(
-                                        f"clicked {button}: "
-                                        f"{path or '(path not found)'}",
-                                        quiet,
-                                    )
-                                    break
+                            if _approve(window, button):
+                                _log(
+                                    f"clicked {button}: "
+                                    f"{path or '(path not found)'}",
+                                    quiet,
+                                )
+                            else:
+                                _log(
+                                    f"prompt did not close: "
+                                    f"{path or '(path not found)'}",
+                                    quiet,
+                                )
                         except Exception as exc:
                             _log(f"window error: {exc}", quiet)
             except Exception as exc:

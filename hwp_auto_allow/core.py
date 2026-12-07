@@ -5,7 +5,7 @@ import re
 from typing import Iterable, Optional
 
 _PATH = re.compile(
-    r'(?<![A-Za-z0-9])(?:[A-Za-z]:\\|\\\\[^\\\s]+\\[^\\\s]+\\)[^\r\n<>|"?*]+'
+    r'(?<![A-Za-z0-9])(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\[^\\\s]+\\)[^\r\n<>|"?*]+'
 )
 
 
